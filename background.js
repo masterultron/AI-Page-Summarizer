@@ -7,75 +7,64 @@ async function summarizeWithAI(title, content) {
   const apiKey = stored.apiKey;
 
   if (!apiKey) {
-    throw new Error('No API key configured. Please add your Claude API key.');
+    throw new Error('No API key configured. Please add your Hugging Face API token.');
   }
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01'
-    },
-    body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: 1024,
-      messages: [
-        {
-          role: 'user',
-          content: `You are a helpful assistant that summarizes web pages clearly and concisely.
+  // Truncate content to fit model limits
+  const truncated = content.slice(0, 2000);
+  const prompt = `Summarize this webpage titled "${title}":\n\n${truncated}\n\nProvide:\nSUMMARY:\n[2-3 sentence summary]\n\nKEY INSIGHTS:\n• [insight 1]\n• [insight 2]\n• [insight 3]\n\nREADING TIME:\n[X] minute read`;
 
-Page Title: ${title}
-
-Page Content:
-${content}
-
-Please provide:
-1. A brief summary (2-3 sentences)
-2. Key insights (3-5 bullet points)
-3. Estimated reading time for the original content
-
-Format your response exactly like this:
-SUMMARY:
-[your summary here]
-
-KEY INSIGHTS:
-- [insight 1]
-- [insight 2]
-- [insight 3]
-
-READING TIME:
-[X] minute read`
-        }
-      ]
-    })
-  });
+  const response = await fetch(
+    'https://router.huggingface.co/hf-inference/models/facebook/bart-large-cnn',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + apiKey
+      },
+     body: JSON.stringify({
+  inputs: `${title}. ${truncated}`,
+  parameters: {
+    max_length: 300,
+    min_length: 100,
+    do_sample: false
+  }
+})
+    }
+  );
 
   if (!response.ok) {
-    const err = await response.json();
-    throw new Error(err.error?.message || 'AI API request failed');
+    const text = await response.text();
+    throw new Error('API Error: ' + response.status + ' - ' + text.slice(0, 200));
   }
 
-  const data = await response.json();
-  const text = data.content?.[0]?.text;
+  const rawText = await response.text();
+console.log('HF Response:', rawText);
+let data;
+try {
+  data = JSON.parse(rawText);
+} catch(e) {
+  throw new Error('Invalid response: ' + rawText.slice(0, 200));
+}
+
+  const text = Array.isArray(data)
+  ? data[0]?.summary_text
+  : data?.summary_text;
 
   if (!text) throw new Error('No response from AI');
   return text;
 }
 
 function parseAIResponse(raw) {
-  const summaryMatch = raw.match(/SUMMARY:\n([\s\S]*?)(?=\nKEY INSIGHTS:|$)/);
-  const insightsMatch = raw.match(/KEY INSIGHTS:\n([\s\S]*?)(?=\nREADING TIME:|$)/);
-  const readingMatch = raw.match(/READING TIME:\n([\s\S]*?)$/);
+  // Handle plain summarization output from BART
+  const sentences = raw.split(/(?<=[.!?])\s+/).filter(Boolean);
 
-  const summary = summaryMatch?.[1]?.trim() || raw;
-  const insightsRaw = insightsMatch?.[1]?.trim() || '';
-  const readingTime = readingMatch?.[1]?.trim() || '';
+  const summary = sentences.slice(0, 3).join(' ').trim();
 
-  const insights = insightsRaw
-    .split('\n')
-    .map(line => line.replace(/^[•\-\*]\s*/, '').trim())
-    .filter(Boolean);
+  const insights = sentences.slice(0, 5).map(s => s.trim()).filter(Boolean);
+
+  const wordCount = raw.split(/\s+/).length;
+  const readingTime = Math.max(1, Math.ceil(wordCount / 200)) + ' minute read';
 
   return { summary, insights, readingTime };
 }

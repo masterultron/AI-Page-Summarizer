@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Page Summarizer</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <span class="logo" aria-hidden="true">✦</span>
+      <h1>AI Summarizer</h1>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="themeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
+      <button class="icon-btn" id="clearCacheBtn" title="Clear cache" aria-label="Clear summary cache">🗑️</button>
+    </div>
+  </header>
+
+  <div class="content">
+
+    <!-- API Key Setup -->
+    <div class="setup-box" id="setupBox">
+      <p>Enter your <a href="https://console.anthropic.com/settings/keys" target="_blank">Claude API key</a> to get started. It stays on your device only.</p>
+      <div class="input-row">
+        <input
+          type="password"
+          class="api-input"
+          id="apiKeyInput"
+          placeholder="AIza..."
+          aria-label="Gemini API key"
+        />
+        <button class="save-btn" id="saveApiKey">Save</button>
+      </div>
+    </div>
+
+    <!-- Page Info -->
+    <div class="page-info" id="pageInfo">
+      <div class="page-title" id="pageTitle">Loading...</div>
+      <div class="page-url" id="pageUrl"></div>
+    </div>
+
+    <!-- Cache badge -->
+    <div class="cache-badge hidden" id="cacheBadge">
+      ⚡ Loaded from cache
+    </div>
+
+    <!-- Error -->
+    <div class="error-box hidden" id="errorBox" role="alert"></div>
+
+    <!-- Loading -->
+    <div class="loading hidden" id="loadingState">
+      <div class="spinner" role="status" aria-label="Summarizing..."></div>
+      <span>Analyzing page content...</span>
+    </div>
+
+    <!-- Summary Output -->
+    <div id="summaryOutput" class="hidden">
+      <div class="summary-section">
+        <div class="section-label">Summary</div>
+        <div class="summary-text" id="summaryText"></div>
+      </div>
+
+      <div class="summary-section">
+        <div class="section-label">Key Insights</div>
+        <ul class="insights-list" id="insightsList"></ul>
+      </div>
+
+      <div class="summary-section">
+        <div class="section-label">Reading Time</div>
+        <span class="reading-time" id="readingTime">⏱ —</span>
+      </div>
+    </div>
+
+    <!-- Summarize button -->
+    <button class="btn btn-primary" id="summarizeBtn">
+      ✦ Summarize This Page
+    </button>
+
+    <!-- Action row (shown after summary) -->
+    <div class="action-row hidden" id="actionRow">
+      <button class="btn btn-secondary" id="copyBtn">📋 Copy</button>
+      <button class="btn btn-secondary" id="resetBtn">↺ Reset</button>
+    </div>
+
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

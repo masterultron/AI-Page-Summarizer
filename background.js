@@ -1,70 +1,81 @@
-// background.js — Service worker: handles AI API calls securely
-
-const CACHE_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
+const CACHE_EXPIRY_MS = 30 * 60 * 1000;
 
 async function summarizeWithAI(title, content) {
   const stored = await chrome.storage.local.get(['apiKey']);
   const apiKey = stored.apiKey;
 
   if (!apiKey) {
-    throw new Error('No API key configured. Please add your Hugging Face API token.');
+    throw new Error('No API key configured. Please add your Cohere API key.');
   }
 
-  // Truncate content to fit model limits
-  const truncated = content.slice(0, 2000);
-  const prompt = `Summarize this webpage titled "${title}":\n\n${truncated}\n\nProvide:\nSUMMARY:\n[2-3 sentence summary]\n\nKEY INSIGHTS:\n• [insight 1]\n• [insight 2]\n• [insight 3]\n\nREADING TIME:\n[X] minute read`;
+  const truncated = content.slice(0, 3000);
 
-  const response = await fetch(
-    'https://router.huggingface.co/hf-inference/models/facebook/bart-large-cnn',
+  const response = await fetch('https://api.cohere.com/v2/chat', {
+    method: 'POST',
+    headers: {
+  'Content-Type': 'application/json',
+  'Authorization': 'Bearer ' + apiKey
+},
+    body: JSON.stringify({
+  model: 'command-r-08-2024',
+  messages: [
     {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + apiKey
-      },
-     body: JSON.stringify({
-  inputs: `${title}. ${truncated}`,
-  parameters: {
-    max_length: 300,
-    min_length: 100,
-    do_sample: false
-  }
-})
-    }
-  );
+      role: 'user',
+      content: `Summarize this webpage clearly and concisely.
 
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error('API Error: ' + response.status + ' - ' + text.slice(0, 200));
-  }
+Page Title: ${title}
+
+Page Content:
+${truncated}
+
+Provide your response in exactly this format:
+SUMMARY:
+[Write 2-3 sentences summarizing the main point]
+
+KEY INSIGHTS:
+- [First key insight]
+- [Second key insight]
+- [Third key insight]
+
+READING TIME:
+[X] minute read`
+    }
+      ]
+    })
+  });
 
   const rawText = await response.text();
-console.log('HF Response:', rawText);
-let data;
-try {
-  data = JSON.parse(rawText);
-} catch(e) {
-  throw new Error('Invalid response: ' + rawText.slice(0, 200));
-}
+  console.log('Cohere response:', rawText);
 
-  const text = Array.isArray(data)
-  ? data[0]?.summary_text
-  : data?.summary_text;
+  let data;
+  try {
+    data = JSON.parse(rawText);
+  } catch(e) {
+    throw new Error('Invalid response from API');
+  }
 
+  if (!response.ok) {
+    throw new Error(data.message || data.error || 'API request failed');
+  }
+
+  const text = data.message?.content?.[0]?.text;
   if (!text) throw new Error('No response from AI');
   return text;
 }
 
 function parseAIResponse(raw) {
-  // Handle plain summarization output from BART
-  const sentences = raw.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const summaryMatch = raw.match(/SUMMARY:\n([\s\S]*?)(?=\nKEY INSIGHTS:|$)/);
+  const insightsMatch = raw.match(/KEY INSIGHTS:\n([\s\S]*?)(?=\nREADING TIME:|$)/);
+  const readingMatch = raw.match(/READING TIME:\n([\s\S]*?)$/);
 
-  const summary = sentences.slice(0, 3).join(' ').trim();
+  const summary = summaryMatch?.[1]?.trim() || raw.trim();
+  const insightsRaw = insightsMatch?.[1]?.trim() || '';
+  const readingTime = readingMatch?.[1]?.trim() || '2 minute read';
 
-  const insights = sentences.slice(0, 5).map(s => s.trim()).filter(Boolean);
-
-  const wordCount = raw.split(/\s+/).length;
-  const readingTime = Math.max(1, Math.ceil(wordCount / 200)) + ' minute read';
+  const insights = insightsRaw
+    .split('\n')
+    .map(line => line.replace(/^[•\-\*]\s*/, '').trim())
+    .filter(Boolean);
 
   return { summary, insights, readingTime };
 }
@@ -73,7 +84,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'summarize') {
     const { title, content, url } = request.data;
 
-    // Check cache first
     chrome.storage.local.get([url], async (cached) => {
       const cachedEntry = cached[url];
       const now = Date.now();
@@ -87,7 +97,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const raw = await summarizeWithAI(title, content);
         const result = parseAIResponse(raw);
 
-        // Cache the result
         chrome.storage.local.set({
           [url]: { result, timestamp: now }
         });
@@ -98,7 +107,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       }
     });
 
-    return true; // Keep channel open for async response
+    return true;
   }
 
   if (request.action === 'clearCache') {

@@ -62,4 +62,4 @@ All API calls are made from background.js (service worker), never from content s
 - No remote backend needed — fully client-side except AI calls
 
 ## Demo Video
-[Link to demo video]
+https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDc4MTkzOTQ2MTk2NTU3?story_media_id=3889121784830105516&igsh=MW54aW1pdWt3ZW5vbA==
